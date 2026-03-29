@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <title>BALL 2D - REPARAT</title>
+    <style>
+        body { background: #1a1a1a; color: white; font-family: sans-serif; text-align: center; margin: 0; overflow: hidden; }
+        
+        /* MENIU PRINCIPAL */
+        #ecranMeniu { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #222; }
+        .titlu { font-size: 50px; color: #f0c32d; margin-bottom: 20px; }
+        .grid-echipe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .btn-echipa { width: 130px; padding: 10px; border: 2px solid white; cursor: pointer; font-weight: bold; border-radius: 5px; }
+
+        /* JOC */
+        #ecranJoc { display: none; }
+        canvas { background: #45a049; border: 5px solid white; display: block; margin: 10px auto; }
+        #top-bar { display: flex; justify-content: center; align-items: center; gap: 30px; margin-top: 10px; }
+        #timer { font-size: 30px; background: #000; padding: 5px 15px; border-radius: 5px; color: yellow; }
+        #scor-board { font-size: 25px; }
+    </style>
+</head>
+<body>
+
+    <div id="ecranMeniu">
+        <div class="titlu">BALL 2D</div>
+        <p>Alege echipa:</p>
+        <div class="grid-echipe" id="listaEchipe"></div>
+    </div>
+
+    <div id="ecranJoc">
+        <div id="top-bar">
+            <div id="scor-board"><span id="numeT1">Tu</span> <span id="puncte">0 - 0</span> <span id="numeT2">PC</span></div>
+            <div id="timer">30</div>
+        </div>
+        <canvas id="canvasJoc" width="800" height="500"></canvas>
+        <div id="msg">Meciul a început!</div>
+    </div>
+
+<script>
+    // DATELE ECHIPELOR
+    const ECHIPE = {
+        "Barcelona": "#004d98", "Real Madrid": "#ffffff", "Istanbul": "#ff5a00",
+        "Man City": "#6cabdd", "Man Utd": "#da291c", "PSG": "#002d58",
+        "Bayern": "#dc052d", "Milan": "#fb090b"
+    };
+
+    let me = "", pc = "", scorMe = 0, scorPc = 0, timp = 30, jocActiv = false;
+    let taste = {}, jucatori = [], minge = { x: 400, y: 250, vx: 0, vy: 0, r: 10 };
+
+    // GENERARE BUTOANE MENIU
+    const menu = document.getElementById("listaEchipe");
+    Object.keys(ECHIPE).forEach(nume => {
+        let btn = document.createElement("button");
+        btn.className = "btn-echipa";
+        btn.innerText = nume;
+        btn.style.backgroundColor = ECHIPE[nume];
+        btn.style.color = (nume === "Real Madrid") ? "black" : "white";
+        btn.onclick = () => start(nume);
+        menu.appendChild(btn);
+    });
+
+    function start(ales) {
+        me = ales;
+        let numeEchipe = Object.keys(ECHIPE);
+        pc = numeEchipe[Math.floor(Math.random() * numeEchipe.length)];
+        if(pc === me) pc = "Milan";
+
+        document.getElementById("ecranMeniu").style.display = "none";
+        document.getElementById("ecranJoc").style.display = "block";
+        document.getElementById("numeT1").innerText = me;
+        document.getElementById("numeT2").innerText = pc;
+
+        init();
+        jocActiv = true;
+        
+        // CRONOMETRU
+        let ceas = setInterval(() => {
+            if(timp > 0) {
+                timp--;
+                document.getElementById("timer").innerText = timp;
+            } else {
+                clearInterval(ceas);
+                jocActiv = false;
+                document.getElementById("msg").innerHTML = "FINAL! <button onclick='location.reload()'>REJOACĂ</button>";
+            }
+        }, 1000);
+
+        loop();
+    }
+
+    function init() {
+        jucatori = [];
+        // Noi (Albastru/Rosu in functie de echipa)
+        for(let i=0; i<3; i++) jucatori.push({ x: 200, y: 100+i*150, r: 18, echipa: "ME", col: ECHIPE[me] });
+        // Ei
+        for(let i=0; i<3; i++) jucatori.push({ x: 600, y: 100+i*150, r: 18, echipa: "PC", col: ECHIPE[pc] });
+    }
+
+    window.onkeydown = (e) => taste[e.key.toLowerCase()] = true;
+    window.onkeyup = (e) => taste[e.key.toLowerCase()] = false;
+    let sutat = false;
+    window.onmousedown = () => sutat = true;
+
+    function loop() {
+        if(!jocActiv) return;
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    function update() {
+        // Tu (WASD)
+        let p = jucatori[0];
+        if(taste['w']) p.y -= 4; if(taste['s']) p.y += 4;
+        if(taste['a']) p.x -= 4; if(taste['d']) p.x += 4;
+
+        // AI (Ceilalti)
+        jucatori.forEach((j, i) => {
+            if(i === 0) return;
+            let dx = minge.x - j.x, dy = minge.y - j.y;
+            let d = Math.sqrt(dx*dx + dy*dy);
+            if(d < 400) {
+                j.x += (dx/d) * (j.echipa === "PC" ? 2.5 : 2);
+                j.y += (dy/d) * (j.echipa === "PC" ? 2.5 : 2);
+            }
+        });
+
+        // Minge
+        minge.x += minge.vx; minge.y += minge.vy;
+        minge.vx *= 0.98; minge.vy *= 0.98;
+
+        // Coliziuni
+        jucatori.forEach((j, i) => {
+            let dx = minge.x - j.x, dy = minge.y - j.y;
+            let d = Math.sqrt(dx*dx + dy*dy);
+            if(d < minge.r + j.r) {
+                let ang = Math.atan2(dy, dx);
+                let f = (i === 0 && sutat) ? 15 : 7;
+                minge.vx = Math.cos(ang) * f; minge.vy = Math.sin(ang) * f;
+                if(i === 0) sutat = false;
+            }
+        });
+
+        // Gol
+        if(minge.x < 0 || minge.x > 800) {
+            if(minge.y > 175 && minge.y < 325) {
+                if(minge.x < 0) scorPc++; else scorMe++;
+                document.getElementById("puncte").innerText = scorMe + " - " + scorPc;
+                minge = { x: 400, y: 250, vx: 0, vy: 0, r: 10 };
+            } else {
+                minge.vx *= -1; minge.x = (minge.x < 0) ? 5 : 795;
+            }
+        }
+        if(minge.y < 0 || minge.y > 500) { minge.vy *= -1; minge.y = (minge.y < 0) ? 5 : 495; }
+    }
+
+    function draw() {
+        const ctx = document.getElementById("canvasJoc").getContext("2d");
+        ctx.clearRect(0, 0, 800, 500);
+        ctx.strokeStyle = "white"; ctx.lineWidth = 2;
+        ctx.strokeRect(0, 175, 20, 150); ctx.strokeRect(780, 175, 20, 150);
+        ctx.beginPath(); ctx.moveTo(400,0); ctx.lineTo(400,500); ctx.stroke();
+        
+        ctx.fillStyle = "white"; ctx.beginPath();
+        ctx.arc(minge.x, minge.y, minge.r, 0, Math.PI*2); ctx.fill();
+
+        jucatori.forEach((j, i) => {
+            ctx.fillStyle = j.col; ctx.beginPath();
+            ctx.arc(j.x, j.y, j.r, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = (i === 0) ? "yellow" : "white";
+            ctx.lineWidth = (i === 0) ? 4 : 2; ctx.stroke();
+        });
+    }
+</script>
+</body>
+</html>
